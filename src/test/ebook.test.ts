@@ -426,8 +426,10 @@ describe("ebook PDF delivery in live mode", () => {
       orderRequest("download", order, cookie),
       p.send,
     );
-    expect(download.status).toBe(503);
-    expect(await download.json()).toMatchObject({ state: "missing" });
+    expect(download.status).toBe(303);
+    expect(download.headers.get("location")).toBe(
+      "/achat?order=" + order + "&result=nopdf",
+    );
   });
 
   it("downloads a Google Drive share link as a direct file", async () => {
@@ -461,7 +463,9 @@ describe("ebook PDF delivery in live mode", () => {
       orderRequest("download", order, cookie),
       p.send,
     );
-    expect(download.status).toBe(503);
-    expect(await download.json()).toMatchObject({ state: "unavailable" });
+    expect(download.status).toBe(303);
+    expect(download.headers.get("location")).toBe(
+      "/achat?order=" + order + "&result=nopdf",
+    );
   });
 });

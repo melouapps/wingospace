@@ -422,6 +422,18 @@ async function lookupOrder(
   };
 }
 
+// A buyer whose PDF cannot be fetched goes back to the paid screen with the
+// WhatsApp hand-off instead of landing on a raw error response.
+function guideFallback(order: string) {
+  return new Response(null, {
+    status: 303,
+    headers: {
+      ...baseHeaders,
+      Location: "/achat?order=" + encodeURIComponent(order) + "&result=nopdf",
+    },
+  });
+}
+
 async function downloadPdf(lang: Lang, send: Send) {
   const source = ebookUrl(lang);
   if (!source) return reply(503, { state: "missing" });
@@ -477,9 +489,19 @@ export async function ebookRequest(request: Request, send: Send = fetch) {
 
     const result = await lookupOrder(request, cfg, url, send);
     if (url.pathname === "/api/ebook/download") {
-      if (result.paidLive && result.lang)
-        return await downloadPdf(result.lang, send);
-      if (result.body["state"] === "missing") return reply(503, result.body);
+      const order = url.searchParams.get("order") ?? "";
+      if (result.body["state"] === "missing") return guideFallback(order);
+      if (result.paidLive && result.lang) {
+        try {
+          return await downloadPdf(result.lang, send);
+        } catch (error) {
+          console.error(
+            "[ebook] guide delivery failed:",
+            error instanceof Error ? error.message : error,
+          );
+          return guideFallback(order);
+        }
+      }
     }
     return reply(result.status, result.body);
   } catch (error) {

@@ -394,7 +394,9 @@ function OrderStatus({
   const shown: OrderState =
     result === "failed" && (!state || state === "pending")
       ? "failed"
-      : (state ?? (query.isError ? "unavailable" : "pending"));
+      : result === "nopdf" && state === "paid"
+        ? "missing"
+        : (state ?? (query.isError ? "unavailable" : "pending"));
   const lang = query.data?.lang;
   const displayOrder = order.slice(0, 8).toUpperCase();
 
