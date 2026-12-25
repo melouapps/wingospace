@@ -123,6 +123,19 @@ function siteOrigin(request: Request, url: URL) {
   return candidates.has(browserOrigin) ? browserOrigin : null;
 }
 
+const DRIVE_FILE_ID = /^[a-zA-Z0-9_-]{10,128}$/;
+const DRIVE_PATH = /^\/file\/d\/([a-zA-Z0-9_-]{10,128})(?:\/|$)/;
+
+// Google Drive share links point at an HTML viewer; the guide is fetched
+// server-side, so resolve them to Drive's direct-download URL.
+function driveDownloadId(parsed: URL): string | null {
+  if (parsed.hostname !== "drive.google.com") return null;
+  const id =
+    parsed.pathname.match(DRIVE_PATH)?.[1] ??
+    (parsed.pathname === "/open" ? parsed.searchParams.get("id") : null);
+  return id && DRIVE_FILE_ID.test(id) ? id : null;
+}
+
 function ebookUrl(lang: Lang): URL | null {
   const raw = (
     lang === "ar" ? process.env["EBOOK_AR_URL"] : process.env["EBOOK_FR_URL"]
@@ -130,7 +143,11 @@ function ebookUrl(lang: Lang): URL | null {
   if (!raw) return null;
   try {
     const parsed = new URL(raw);
-    return parsed.protocol === "https:" ? parsed : null;
+    if (parsed.protocol !== "https:") return null;
+    const driveId = driveDownloadId(parsed);
+    return driveId
+      ? new URL("https://drive.google.com/uc?export=download&id=" + driveId)
+      : parsed;
   } catch {
     return null;
   }
@@ -405,6 +422,18 @@ async function lookupOrder(
   };
 }
 
+// A buyer whose PDF cannot be fetched goes back to the paid screen with the
+// WhatsApp hand-off instead of landing on a raw error response.
+function guideFallback(order: string) {
+  return new Response(null, {
+    status: 303,
+    headers: {
+      ...baseHeaders,
+      Location: "/achat?order=" + encodeURIComponent(order) + "&result=nopdf",
+    },
+  });
+}
+
 async function downloadPdf(lang: Lang, send: Send) {
   const source = ebookUrl(lang);
   if (!source) return reply(503, { state: "missing" });
@@ -460,9 +489,19 @@ export async function ebookRequest(request: Request, send: Send = fetch) {
 
     const result = await lookupOrder(request, cfg, url, send);
     if (url.pathname === "/api/ebook/download") {
-      if (result.paidLive && result.lang)
-        return await downloadPdf(result.lang, send);
-      if (result.body["state"] === "missing") return reply(503, result.body);
+      const order = url.searchParams.get("order") ?? "";
+      if (result.body["state"] === "missing") return guideFallback(order);
+      if (result.paidLive && result.lang) {
+        try {
+          return await downloadPdf(result.lang, send);
+        } catch (error) {
+          console.error(
+            "[ebook] guide delivery failed:",
+            error instanceof Error ? error.message : error,
+          );
+          return guideFallback(order);
+        }
+      }
     }
     return reply(result.status, result.body);
   } catch (error) {
