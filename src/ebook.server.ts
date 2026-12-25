@@ -102,10 +102,12 @@ function siteOrigin(request: Request, url: URL) {
     if (forwarded) candidates.add(forwarded);
   }
 
-  const behindLocalProxy =
-    !forwardedHost && (direct === null || isLocalHost(url.host));
+  // Preview proxies may forward the public host under any combination of
+  // headers (or none). When the request landed on a local/plain-http server,
+  // same-origin evidence from the browser is the reliable signal.
+  const behindProxy = direct === null || isLocalHost(url.host);
   if (
-    behindLocalProxy &&
+    behindProxy &&
     browserOrigin &&
     (fetchSite === "same-origin" || fetchSite === "none")
   ) {
@@ -164,7 +166,10 @@ async function chargily<T>(
   };
   if (body !== undefined) init.body = JSON.stringify(body);
   const res = await send(apiBase(cfg.mode) + path, init);
-  if (!res.ok) throw new Error("Chargily request failed");
+  if (!res.ok) {
+    console.error("[ebook] Chargily responded", res.status, method, path);
+    throw new Error("Chargily request failed");
+  }
   return (await res.json()) as T;
 }
 
@@ -214,6 +219,18 @@ async function createCheckout(
       .toLowerCase()
       .startsWith("application/json")
   ) {
+    console.warn(
+      "[ebook] checkout rejected",
+      JSON.stringify({
+        url: url.href,
+        origin: request.headers.get("origin"),
+        host: request.headers.get("host"),
+        forwardedHost: request.headers.get("x-forwarded-host"),
+        forwardedProto: request.headers.get("x-forwarded-proto"),
+        fetchSite: request.headers.get("sec-fetch-site"),
+        contentType: request.headers.get("content-type"),
+      }),
+    );
     return reply(403, { state: "invalid" });
   }
 

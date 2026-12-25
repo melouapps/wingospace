@@ -178,9 +178,29 @@ function OrderForm() {
           href={payUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(event) => {
+            // Inside an embedded preview the new tab can be blocked; fall back
+            // to opening the payment page in the top-level window.
+            if (window.self === window.top) return;
+            event.preventDefault();
+            const opened = window.open(payUrl, "_blank");
+            if (opened) {
+              opened.opener = null;
+              return;
+            }
+            try {
+              window.top!.location.href = payUrl;
+            } catch {
+              window.location.href = payUrl;
+            }
+          }}
         >
           <ShieldCheck size={18} /> Ouvrir la page de paiement
         </a>
+        <p className="mt-4 break-all text-xs text-muted-foreground">
+          Si rien ne s’ouvre, copiez ce lien dans un nouvel onglet :{" "}
+          <span className="font-mono">{payUrl}</span>
+        </p>
       </section>
     );
   }

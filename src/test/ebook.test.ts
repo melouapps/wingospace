@@ -228,6 +228,14 @@ describe("ebook checkout", () => {
     );
     expect(forwarded.status).toBe(200);
 
+    const proxiedPlainHttp = await post({
+      Origin: preview,
+      "Sec-Fetch-Site": "same-origin",
+      "X-Forwarded-Host": "workspace-preview.v0.build",
+      "X-Forwarded-Proto": "http",
+    });
+    expect(proxiedPlainHttp.status).toBe(200);
+
     const crossSite = await post({
       Origin: "https://evil.example",
       "Sec-Fetch-Site": "cross-site",
