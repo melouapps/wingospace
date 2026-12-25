@@ -35,7 +35,7 @@ function provider(
     calls.push((init?.method ?? "GET") + " " + url);
 
     if (url === state.pdfUrl) {
-      const isPdf = url.endsWith(".pdf");
+      const isPdf = url.endsWith(".pdf") || url.includes("export=download");
       const response = new Response(
         isPdf ? PDF_BODY : "<html>landing page</html>",
         {
@@ -428,6 +428,26 @@ describe("ebook PDF delivery in live mode", () => {
     );
     expect(download.status).toBe(503);
     expect(await download.json()).toMatchObject({ state: "missing" });
+  });
+
+  it("downloads a Google Drive share link as a direct file", async () => {
+    const p = provider({ livemode: true });
+    const fileId = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+    const direct =
+      "https://drive.google.com/uc?export=download&id=" + fileId;
+    p.state.pdfUrl = direct;
+    process.env["EBOOK_FR_URL"] =
+      "https://drive.google.com/file/d/" + fileId + "/view?usp=sharing";
+    const { order, cookie } = await checkout(p.send);
+    p.state.status = "paid";
+
+    const download = await ebookRequest(
+      orderRequest("download", order, cookie),
+      p.send,
+    );
+    expect(download.status).toBe(200);
+    expect(download.headers.get("content-type")).toBe("application/pdf");
+    expect(p.calls).toContain("GET " + direct);
   });
 
   it("refuses to deliver a file that is not a PDF", async () => {

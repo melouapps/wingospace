@@ -123,6 +123,19 @@ function siteOrigin(request: Request, url: URL) {
   return candidates.has(browserOrigin) ? browserOrigin : null;
 }
 
+const DRIVE_FILE_ID = /^[a-zA-Z0-9_-]{10,128}$/;
+const DRIVE_PATH = /^\/file\/d\/([a-zA-Z0-9_-]{10,128})(?:\/|$)/;
+
+// Google Drive share links point at an HTML viewer; the guide is fetched
+// server-side, so resolve them to Drive's direct-download URL.
+function driveDownloadId(parsed: URL): string | null {
+  if (parsed.hostname !== "drive.google.com") return null;
+  const id =
+    parsed.pathname.match(DRIVE_PATH)?.[1] ??
+    (parsed.pathname === "/open" ? parsed.searchParams.get("id") : null);
+  return id && DRIVE_FILE_ID.test(id) ? id : null;
+}
+
 function ebookUrl(lang: Lang): URL | null {
   const raw = (
     lang === "ar" ? process.env["EBOOK_AR_URL"] : process.env["EBOOK_FR_URL"]
@@ -130,7 +143,11 @@ function ebookUrl(lang: Lang): URL | null {
   if (!raw) return null;
   try {
     const parsed = new URL(raw);
-    return parsed.protocol === "https:" ? parsed : null;
+    if (parsed.protocol !== "https:") return null;
+    const driveId = driveDownloadId(parsed);
+    return driveId
+      ? new URL("https://drive.google.com/uc?export=download&id=" + driveId)
+      : parsed;
   } catch {
     return null;
   }
