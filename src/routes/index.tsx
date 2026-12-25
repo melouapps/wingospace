@@ -261,7 +261,10 @@ function Index() {
               <ul className="mt-6 space-y-3 text-sm">
                 {["Outils gratuits et bases du design", "Briefs fictifs et publication du portfolio", "Prospection, devis et accord écrit", "Plan sur 90 jours et usages de l’IA"].map((x) => <li key={x} className="flex gap-3"><Check />{x}</li>)}
               </ul>
-              <div className="mt-8"><Cta href={whatsappLink("Bonjour Louenes, je souhaite commander le guide WingoFlow à 2 500 DA.")}>Commander sur WhatsApp</Cta></div>
+              <div className="mt-8">
+                <Cta href="/achat">Payer en ligne · 2 500 DA</Cta>
+                <p className="mt-3 text-center text-xs text-muted-foreground">Paiement sécurisé par Chargily Pay · Téléchargement immédiat après paiement.</p>
+              </div>
             </div>
             <Plan className="lg:order-1" name="Coaching individuel" items={["Fais le point sur ton niveau et tes objectifs", "Échange avec moi sur tes prochaines étapes"]} note="Présente-moi ta situation pour que je puisse comprendre ce dont tu as besoin." onClick={() => setShowCoaching((visible) => !visible)} expanded={showCoaching} cta="Remplir le formulaire" />
             <Plan className="lg:order-3" name="Travailler avec moi" items={["Présente-moi ton idée ou ton projet", "Explique-moi ce que tu aimerais réaliser ensemble"]} note="On en parle directement sur WhatsApp." href={whatsappLink("Bonjour Louenes, j’aimerais discuter d’un projet avec toi.")} cta="Discuter sur WhatsApp" />
