@@ -3,10 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Check,
   CircleAlert,
   CircleCheckBig,
   CircleX,
   Clock,
+  Copy,
   Download,
   Loader2,
   ShieldCheck,
@@ -94,6 +96,21 @@ function AchatPage() {
   );
 }
 
+// Clipboard API writes are blocked in cross-origin preview frames, so the
+// selection-based copy is kept as a fallback for that case.
+function legacyCopy(text: string) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  const ok = document.execCommand("copy");
+  area.remove();
+  return ok;
+}
+
 const fieldClass =
   "mt-2 block w-full rounded-xl border border-border bg-background p-3 text-foreground";
 
@@ -120,6 +137,19 @@ function OrderForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [payUrl, setPayUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function copyPayLink(url: string) {
+    let copiedNow = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      copiedNow = true;
+    } catch {
+      copiedNow = legacyCopy(url);
+    }
+    setCopied(copiedNow);
+    if (copiedNow) window.setTimeout(() => setCopied(false), 2500);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,6 +178,7 @@ function OrderForm() {
         if (window.self !== window.top) {
           setPayUrl(payload.url);
           setSubmitting(false);
+          window.scrollTo({ top: 0 });
         } else {
           window.location.assign(payload.url);
         }
@@ -197,9 +228,24 @@ function OrderForm() {
         >
           <ShieldCheck size={18} /> Ouvrir la page de paiement
         </a>
-        <p className="mt-4 break-all text-xs text-muted-foreground">
-          Si rien ne s’ouvre, copiez ce lien dans un nouvel onglet :{" "}
-          <span className="font-mono">{payUrl}</span>
+        <button
+          type="button"
+          onClick={() => void copyPayLink(payUrl)}
+          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-border px-5 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-background"
+        >
+          {copied ? <Check size={18} /> : <Copy size={18} />}
+          {copied ? "Lien copié" : "Copier le lien de paiement"}
+        </button>
+        <span role="status" className="sr-only">
+          {copied ? "Lien de paiement copié" : ""}
+        </span>
+        <p className="mt-4 text-sm text-muted-foreground">
+          Un message « Échec de la validation de ReCaptcha » s’affiche sur la
+          page Chargily ? Colle ce lien dans un onglet normal de ton navigateur,
+          sans VPN ni bloqueur de publicité.
+        </p>
+        <p className="mt-3 break-all font-mono text-xs text-muted-foreground">
+          {payUrl}
         </p>
       </section>
     );
