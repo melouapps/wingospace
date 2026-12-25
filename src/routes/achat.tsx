@@ -97,6 +97,25 @@ function AchatPage() {
 const fieldClass =
   "mt-2 block w-full rounded-xl border border-border bg-background p-3 text-foreground";
 
+const FIELD_ERRORS: Record<string, string> = {
+  name: "Indique ton nom complet (2 caractères minimum).",
+  email: "L’adresse e-mail saisie n’est pas valide.",
+  phone:
+    "Le numéro de téléphone n’est pas valide : 9 à 15 chiffres, par exemple 0555 12 34 56.",
+  lang: "Choisis la version française ou arabe du guide.",
+};
+
+function checkoutError(
+  payload: { state?: string; field?: string } | null,
+): string {
+  if (payload?.state === "unavailable") {
+    return "Le paiement en ligne est momentanément indisponible. Réessaie dans un instant ou écris-moi sur WhatsApp.";
+  }
+  const fieldMessage = payload?.field ? FIELD_ERRORS[payload.field] : undefined;
+  if (fieldMessage) return fieldMessage;
+  return "Le paiement n’a pas pu démarrer depuis cette page. Recharge la page puis réessaie, ou écris-moi sur WhatsApp.";
+}
+
 function OrderForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +140,7 @@ function OrderForm() {
       });
       const payload = (await response.json().catch(() => null)) as {
         state?: string;
+        field?: string;
         url?: string;
       } | null;
 
@@ -134,11 +154,7 @@ function OrderForm() {
         return;
       }
 
-      setError(
-        payload?.state === "unavailable"
-          ? "Le paiement en ligne est momentanément indisponible. Réessaie dans un instant ou écris-moi sur WhatsApp."
-          : "Vérifie les informations saisies : nom complet, e-mail et numéro de téléphone valides.",
-      );
+      setError(checkoutError(payload));
     } catch {
       setError("Connexion impossible. Vérifie ton réseau puis réessaie.");
     }

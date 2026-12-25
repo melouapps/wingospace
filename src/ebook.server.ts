@@ -55,10 +55,70 @@ function sign(secretKey: string, payload: string) {
     .digest("hex");
 }
 
-function siteOrigin(url: URL) {
-  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
-  if (url.protocol !== "https:" && !local) return null;
-  return url.origin;
+function firstHeader(request: Request, name: string) {
+  return (
+    (request.headers.get(name) ?? "").split(",")[0]?.trim().toLowerCase() ?? ""
+  );
+}
+
+function isLocalHost(host: string) {
+  const hostname = host.startsWith("[")
+    ? host.slice(0, host.indexOf("]") + 1)
+    : (host.split(":")[0] ?? "");
+  return (
+    hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]"
+  );
+}
+
+function allowedOrigin(proto: string, host: string) {
+  if (!host) return null;
+  if (proto !== "https" && !(proto === "http" && isLocalHost(host)))
+    return null;
+  const origin = proto + "://" + host;
+  try {
+    const parsed = new URL(origin);
+    return parsed.origin === origin && parsed.host === host ? origin : null;
+  } catch {
+    return null;
+  }
+}
+
+// The origin the visitor's browser is on. The workspace preview proxy terminates
+// TLS and forwards to the local dev server, so the request URL keeps the local
+// http origin while the browser sends the public https origin. In that case the
+// browser's own Origin header is trusted only when Sec-Fetch-Site already proves
+// the request is same-origin; cross-site calls stay rejected.
+function siteOrigin(request: Request, url: URL) {
+  const browserOrigin = firstHeader(request, "origin");
+  const forwardedHost = firstHeader(request, "x-forwarded-host");
+  const forwardedProto = firstHeader(request, "x-forwarded-proto");
+  const fetchSite = firstHeader(request, "sec-fetch-site");
+
+  const candidates = new Set<string>();
+  const direct = allowedOrigin(url.protocol.slice(0, -1), url.host);
+  if (direct) candidates.add(direct);
+  if (forwardedHost) {
+    const forwarded = allowedOrigin(forwardedProto || "https", forwardedHost);
+    if (forwarded) candidates.add(forwarded);
+  }
+
+  const behindLocalProxy =
+    !forwardedHost && (direct === null || isLocalHost(url.host));
+  if (
+    behindLocalProxy &&
+    browserOrigin &&
+    (fetchSite === "same-origin" || fetchSite === "none")
+  ) {
+    try {
+      const parsed = new URL(browserOrigin);
+      const fallback = allowedOrigin(parsed.protocol.slice(0, -1), parsed.host);
+      if (fallback === parsed.origin) candidates.add(fallback);
+    } catch {
+      // Malformed Origin header: fall through to the 403 below.
+    }
+  }
+
+  return candidates.has(browserOrigin) ? browserOrigin : null;
 }
 
 function ebookUrl(lang: Lang): URL | null {
@@ -146,7 +206,7 @@ async function createCheckout(
   url: URL,
   send: Send,
 ) {
-  const origin = siteOrigin(url);
+  const origin = siteOrigin(request, url);
   if (
     !origin ||
     request.headers.get("origin") !== origin ||
@@ -251,7 +311,7 @@ async function createCheckout(
     receipt +
     "; Path=/api/ebook; HttpOnly; SameSite=Lax; Max-Age=" +
     RECEIPT_LIFETIME_MS / 1000 +
-    (url.protocol === "https:" ? "; Secure" : "");
+    (origin.startsWith("https://") ? "; Secure" : "");
 
   return reply(200, { state: "redirect", url: destination.href }, cookie);
 }

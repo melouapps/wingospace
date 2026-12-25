@@ -189,6 +189,58 @@ describe("ebook checkout", () => {
     expect(p.calls).toHaveLength(0);
   });
 
+  it("accepts the public https origin behind a TLS-terminating preview proxy", async () => {
+    const preview = "https://workspace-preview.v0.build";
+    const post = (
+      headers: Record<string, string>,
+      url = "http://localhost:8080",
+    ) =>
+      ebookRequest(
+        new Request(url + "/api/ebook/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...headers },
+          body: JSON.stringify({
+            name: "Amine Test",
+            email: "amine@example.com",
+            phone: "0799 73 99 69",
+            lang: "fr",
+          }),
+        }),
+        provider().send,
+      );
+
+    const sameOrigin = await post({
+      Origin: preview,
+      "Sec-Fetch-Site": "same-origin",
+    });
+    expect(sameOrigin.status).toBe(200);
+    const body = (await sameOrigin.json()) as Record<string, string>;
+    expect(body["state"]).toBe("redirect");
+    expect(sameOrigin.headers.get("set-cookie")).toContain("Secure");
+
+    const forwarded = await post(
+      {
+        Origin: preview,
+        "X-Forwarded-Host": "workspace-preview.v0.build",
+        "X-Forwarded-Proto": "https",
+      },
+      "http://127.0.0.1:8080",
+    );
+    expect(forwarded.status).toBe(200);
+
+    const crossSite = await post({
+      Origin: "https://evil.example",
+      "Sec-Fetch-Site": "cross-site",
+    });
+    expect(crossSite.status).toBe(403);
+
+    const plainHttp = await post(
+      { Origin: "http://example.test" },
+      "http://example.test",
+    );
+    expect(plainHttp.status).toBe(403);
+  });
+
   it("stays unavailable when the secret key is missing or is not a Chargily secret key", async () => {
     const p = provider();
     delete process.env["CHARGILY_SECRET_KEY"];
